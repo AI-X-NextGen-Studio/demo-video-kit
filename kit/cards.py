@@ -15,6 +15,7 @@ silently, so look at the rendered card (`out/cards/*.jpg`) before you trust it.
 """
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 from .recorder import H, W
@@ -39,9 +40,11 @@ def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def card_page(inner_html: str, label: str, caption: str, css: str = "") -> str:
-    """A full card page: your markup, then the caption band (label line + caption)."""
-    return (f"<!doctype html><meta charset=utf-8><style>{BASE_CSS}{css}</style><div class=card>{inner_html}</div>"
+def card_page(inner_html: str, label: str, caption: str, css: str = "", clear_top: int = 0) -> str:
+    """A full card page: your markup, then the caption band (label line + caption). `clear_top` moves the card's
+    content down by that many pixels, to leave room for subtitles placed at the top."""
+    top = f".card{{top:{120 + clear_top}px}}" if clear_top else ""
+    return (f"<!doctype html><meta charset=utf-8><style>{BASE_CSS}{top}{css}</style><div class=card>{inner_html}</div>"
             f"<div id=__cap><div id=__cap_t>{esc(label)}</div><div id=__cap_s>{esc(caption)}</div></div>")
 
 
@@ -64,11 +67,13 @@ def render_cards(browser, pages: dict[str, str], folder: Path) -> dict[str, Path
 FPS = 30
 
 
-def render_animated(browser, pages: dict[str, str], folder: Path, seconds: dict[str, float]) -> dict[str, list[Path]]:
+def render_animated(browser, pages: dict[str, str], folder: Path, seconds: dict[str, float],
+                    backgrounds: dict[str, list[Path]] | None = None) -> dict[str, list[Path]]:
     """Capture animated cards frame by frame: {card id: [frame paths at 30 fps]}.
 
     Each page must define window.render(t). `seconds[cid]` is how long the animation runs; the timeline holds the
-    last frame for the rest of the card's time on screen."""
+    last frame for the rest of the card's time on screen. `backgrounds[cid]` is a list of footage frames
+    (kit.footage.frames): frame i goes into the page's <img id=bg> before render(t) is called."""
     folder.mkdir(parents=True, exist_ok=True)
     ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
     page = ctx.new_page()
@@ -78,7 +83,14 @@ def render_animated(browser, pages: dict[str, str], folder: Path, seconds: dict[
         page.set_content(html)
         page.evaluate("document.fonts.ready")
         frames = []
+        bg = (backgrounds or {}).get(cid)
         for i in range(int(round(seconds[cid] * FPS)) + 1):
+            if bg:
+                data = base64.b64encode(bg[min(i, len(bg) - 1)].read_bytes()).decode()
+                page.evaluate("async u => { const im = document.getElementById('bg');"
+                              " if (!im) throw new Error('a card with footage needs <img id=bg>');"
+                              " im.src = u; await im.decode(); }",
+                              "data:image/jpeg;base64," + data)
             page.evaluate(f"render({i / FPS:.4f})")
             path = folder / f"{cid}-{i:04d}.jpg"
             page.screenshot(path=str(path), type="jpeg", quality=93)

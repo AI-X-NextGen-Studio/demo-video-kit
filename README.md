@@ -1,10 +1,10 @@
 # demo-video-kit
 
-A small kit for making a narrated, captioned, portrait (1080 × 1920) demo video of a web app, with a script instead of a screen recorder. It was built while making the CareSignals video for the AIML 4970 capstone showcase, and it is shared so other teams can make theirs the same way.
+A small kit for making a narrated, captioned, subtitled, portrait (1080 × 1920, or 4K at 2160 × 3840) demo video of a web app, with a script instead of a screen recorder. It was built while making the CareSignals video for the AIML 4970 capstone showcase, and it is shared so other teams can make theirs the same way.
 
 ## In short
 
-A Python script drives your app in a real browser, records every frame in portrait, and adds captions, a visible cursor, outlines and a "Wait shortened" badge where a slow step was cut. A voice reads one line per step (ElevenLabs if you have a key, otherwise your computer's own text-to-speech, otherwise captions only). ffmpeg then joins it all into one MP4 that plays well on a vertical display, with or without sound. Start with `examples/record_sample.py`, which records a 30-second demo of a sample app; then copy it and change the steps for your project.
+A Python script drives your app in a real browser, records every frame in portrait, and adds captions, a visible cursor, outlines and a "Wait shortened" badge where a slow step was cut. A voice reads one line per step (ElevenLabs if you have a key, otherwise your computer's own text-to-speech, otherwise captions only), and subtitles show every spoken word in a band you can put at the bottom, the top, or any height. ffmpeg then joins it all into one MP4 that plays well on a vertical display, with or without sound. Start with `examples/record_sample.py`, which records a 30-second demo of a sample app; then copy it and change the steps for your project.
 
 ## Contents
 
@@ -21,6 +21,8 @@ A Python script drives your app in a real browser, records every frame in portra
   8. [Verify](#8-verify)
   9. [Deliver](#9-deliver)
 - [Changing the voice or the cards after recording](#changing-the-voice-or-the-cards-after-recording)
+- [Subtitles: choosing where they go](#subtitles-choosing-where-they-go)
+- [Generated footage for a closing shot](#generated-footage-for-a-closing-shot)
 - [Tools used](#tools-used)
 - [How we used Claude Code](#how-we-used-claude-code)
 - [If your project is not a web app](#if-your-project-is-not-a-web-app)
@@ -35,7 +37,9 @@ A Python script drives your app in a real browser, records every frame in portra
 | `kit/recorder.py` | Drives the browser: captions, cursor, typing, clicks, outlines, cut waits, on-screen checks; captures frames. |
 | `kit/voice.py` | One narration clip per step: ElevenLabs, macOS `say`, `espeak-ng`, `piper`, Windows speech, or none. Cached. |
 | `kit/cards.py` | Title and closing cards, written as HTML. |
-| `kit/assemble.py` | Timeline, audio mix and loudness, encoding, captions file, transcript, stills, freeze check. |
+| `kit/subtitles.py` | Subtitles: every spoken word, timed from the narration, in a band at the height you choose. |
+| `kit/footage.py` | Optional: a short generated video clip (Replicate) cut into frames to play behind a card. |
+| `kit/assemble.py` | Timeline, audio mix and loudness, encoding (1080 × 1920 or 2160 × 3840), subtitle overlay, captions file, transcript, stills, freeze check. |
 | `kit/checks.py` | Transcribes the narration to catch misread words; scans files for names or keys that must not ship. |
 | `examples/record_sample.py` | A complete script for the sample app. Copy this for your project. |
 | `examples/sample_app/` | A one-page sample app with a slow step to cut. |
@@ -55,7 +59,7 @@ open out/stills/contact-sheet.jpg                     # look at one frame per st
 
 The video is `out/sample_demo.mp4`, about 30 seconds. On Windows, use `.venv\Scripts\python` and the same commands.
 
-Useful options: `--voice none` (captions only), `--voice say` (macOS voice), `--voice elevenlabs`, `--check-voice` (transcribe the narration and compare it with the script).
+Useful options: `--voice none` (captions only), `--voice say` (macOS voice), `--voice elevenlabs`, `--check-voice` (transcribe the narration and compare it with the script), `--subtitles top` (or `bottom`, the default, `middle`, a pixel row such as `840`, or `none`), `--logo path/to/logo.png` (shown at the right of the subtitle band), `--scale 2` (a 2160 × 3840 file for 4K portrait displays).
 
 ## The process, step by step
 
@@ -105,8 +109,11 @@ Write your story as a function of beats, like `story()` in `examples/record_samp
 - **Caption band.** A dark band at the bottom with a small label line (for example "Synthetic data · simulated results") and the caption in large type. It is part of the page, so it is in every frame.
 - **Cut waits.** Wrap a slow step in `with rec.trim():`. The wait is removed from the timeline (the first 0.4 s is kept, so the click is seen to happen), and a "Wait shortened" badge shows for a moment after the cut, so the viewer is never misled about speed.
 - **Cards.** The title and closing cards are HTML pages rendered at 1080 × 1920 (`kit/cards.py`). This is the one place you fully control the look: give it your project's own identity rather than a template's. Check that the fonts you named really rendered; a misspelt font falls back silently.
-- **Animated cards.** A card can move: give its page a `render(t)` function that sets every element for time t, and capture it with `render_animated()` (the sample's title card does this). Frames are taken one by one, so the motion is exact on any machine and can land on a narrated word (`kit.checks.word_timings()` tells you when each word is said). Use one moment per card, tied to what the card means. In the CareSignals video, the title card types out a reminder the model drafted, ticks off "passed the automatic checks", and turns it from a grey dashed draft into solid ink as the narrator says "people decide". The highlights card draws each figure as what it counts: one cell per test, one cell per percentage point, and a block of exactly 277,298 pixels beside 6 pixels.
+- **Animated cards.** A card can move: give its page a `render(t)` function that sets every element for time t, and capture it with `render_animated()` (the sample's title card does this). Frames are taken one by one, so the motion is exact on any machine and can land on a narrated word (`kit.checks.word_timings()` tells you when each word is said). Use one moment per card, tied to what the card means. In the CareSignals video, the title card types out a reminder the model drafted, ticks off "passed the automatic checks", and turns it from a grey dashed draft into solid ink as the narrator says "people decide". The highlights card shows a million synthetic members as 100 figures (each one stands for 10,000), and fills them as the narrator says how many matched: 86, then 98.
 - **Make the cards yours.** Our first cards were a dark gradient with big numbers and small labels, and the owner rightly called them unoriginal. What fixed it was starting from the project's own material, not from a slide template: the app's own colours, a real output of the system, and the project's one idea (the model proposes, people decide).
+- **Numbers an audience can read.** Our second highlights card drew each figure to scale (pixels for model calls, cells for tests). It was accurate and still cryptic: a visitor walking past cannot decode a large number or a legend. The third version keeps one comparison and shows it as people: 100 figures, 86 filled, then 98, each line saying in plain words what the number counts.
+- **Subtitles.** Every spoken word, in a band over the video (`kit/subtitles.py`); where the band goes is one setting. See [Subtitles: choosing where they go](#subtitles-choosing-where-they-go).
+- **A closing shot.** The CareSignals video ends on ten seconds of generated footage (an older adult's hands picking up a phone that has just lit up), a line of text over it, then the credits over the same footage, blurred. See [Generated footage for a closing shot](#generated-footage-for-a-closing-shot).
 
 ### 6. Voice
 
@@ -121,7 +128,7 @@ Narration is made **before** recording, so each step holds exactly as long as it
 | Windows speech | Windows, through PowerShell | Free. |
 | None | `--voice none` | Captions only; each step holds for its reading time. |
 
-What has been run so far: ElevenLabs (the kit's own call on a test line, and the same settings for the whole CareSignals video), macOS `say` and `--voice none` with the sample app end to end, and the word timings for animated cards. Not yet run: `piper`, `espeak-ng` and Windows speech. If one of those fails for you, the error names the provider; fixes are welcome.
+What has been run so far: ElevenLabs (the kit's own call on a test line, and the same settings for the whole CareSignals video), macOS `say` and `--voice none` with the sample app end to end, and the word timings for animated cards. Subtitles have been run with the sample app at the bottom (1080 × 1920) and at the top with a logo (2160 × 3840). From `kit/footage.py`, the free model lookup and the frame cutting have been run; `generate()` sends the same request that made the CareSignals clips, but has not itself been run, since each run is paid. Not yet run: `piper`, `espeak-ng` and Windows speech. If one of those fails for you, the error names the provider; fixes are welcome.
 
 **Choose the voice for the audience.** Our first pick, a firm, deep narrator voice, did not suit an app about health reminders; we replaced it with a calm, friendly, gender-neutral voice. The kit's default is the ElevenLabs premade voice "River" (`SAz9YHcvj6GT2YYXdXww`) with stability 0.6, similarity 0.75, style 0.1 and speaker boost on, which gives an even, soft delivery. Alternatives worth trying: "Sarah" (`EXAVITQu4vr4xnSDxMaL`, warm, reassuring) and "Matilda" (`XrExE9yKIg1WjnnlVkGX`, upbeat). Generate one test line in two or three voices and **listen** before you generate the whole script.
 
@@ -137,8 +144,10 @@ What has been run so far: ElevenLabs (the kit's own call on a test line, and the
 
 - **Timeline:** cards, then every captured frame minus the cut waits, then the closing cards. The ffmpeg concat demuxer shows each frame for exactly as long as it was on screen, so the video plays at the speed the app really ran.
 - **Picture:** `scale=1080:1920:in_range=pc:out_range=tv,fps=30,format=yuv420p`, then `libx264 -crf 18 -preset slow`, BT.709 colour tags. The range conversion matters: screenshots are full-range, and skipping it gives washed-out or crushed colour on TVs.
-- **Sound:** each clip placed at its step's start + 0.3 s, mixed with `amix normalize=0` (so clips keep their level), two-pass `loudnorm` to −16 LUFS (true-peak target −3 dB, so the finished AAC lands at or below −1.5 dB), and 0.3 s fades at both ends so the loop does not click. AAC 160 kbit/s.
+- **Sound:** each clip placed at its step's start + 0.3 s, mixed with `amix normalize=0` (so clips keep their level), two-pass `loudnorm` to −16 LUFS (true-peak target −4.5 dB: AAC encoding raised one of our cuts' peak by 2 dB, and the finished file should stay at or below −1.5 dB), and 0.3 s fades at both ends so the loop does not click. AAC 160 kbit/s.
 - **File:** `-map_metadata -1` and bitexact flags (no encoder or file-name tags), `+faststart` (plays before it has fully loaded).
+- **Subtitles:** the band pictures are laid over the frames with ffmpeg's `overlay` filter, in RGB, then converted to TV-range BT.709 once. This needs no `subtitles` or `drawtext` filter, which many ffmpeg builds (Homebrew's included) leave out.
+- **4K portrait:** `--scale 2` writes 2160 × 3840. The recorded frames are enlarged with Lanczos; the subtitle bands are drawn at full size, so their text stays sharp. Keep 30 fps for a 60 Hz display: each frame is shown for exactly two refreshes.
 
 Alongside the MP4: `captions.vtt` (for players that show captions), `transcript.md` (caption and narration per step), and `summary.json` (timings, checks, and anything your story recorded).
 
@@ -152,6 +161,7 @@ Nobody watches a 3-minute video closely five times. The kit checks what a quick 
 - **Stills:** one frame per step plus a contact sheet in `out/stills/`. Look at every one: is the caption about what is on screen, is anything cut off, is the label there?
 - **Narration:** `--check-voice` transcribes every clip with faster-whisper and compares it with the script. In our own test, macOS `say` turned "in plain words" into "and play in words"; this is the check that catches it. Read the heard text before rewriting a line: "13,912" heard for "thirteen thousand…" counts as a difference but is fine.
 - **Loudness:** −16 LUFS integrated, true peak at or below −1.5 dB.
+- **Subtitles:** `captions.vtt` holds every subtitle with its start and end time (`summary.json` says where the band went). Look at a still from the middle of a few steps: the band at the height you chose, the text on at most two lines, and nothing the viewer needs hidden under it. With faster-whisper installed, a step's first subtitle comes up with its narration and each later one 0.12 s before its first word is said.
 - **Leaks:** `kit.checks.scan()` searches the files you hand over, and the video's bytes, for names, keys or private addresses that must not ship.
 
 ### 9. Deliver
@@ -163,6 +173,43 @@ Put the MP4 where the displays play from (for the showcase, the shared OneDrive 
 You do not need to record again to change the narration or the cards. Keep the recorded take: its frames folder, the list of frames with their durations (`frames.txt`), and where each step starts (`summary.json`). Then make the new clips, check that each one still fits the time its step has on screen (the timeline check does this), render the new cards, and run the assembly again with the same live frames. This is how the CareSignals video got a new voice and new cards in about four minutes of processing, keeping the approved footage exactly as it was. If a new clip is longer than its step allows, shorten the line or record that take again.
 
 If a card's motion follows the narration's word timings, work out when the animation ends from those timings too, not from a fixed length: a slower voice otherwise freezes the card before its last element appears. This happened to our second voice's highlights card, and the fix was to compute the end from the last cue.
+
+## Subtitles: choosing where they go
+
+Subtitles show every word the narrator says, in a dark band 200 pixels tall across the frame, with your label line above the words and, if you want, a logo at the right. They are timed from when each word is said (faster-whisper word timings); without faster-whisper, the words are spread evenly over each clip.
+
+Where the band goes is one setting: `--subtitles` on the command line, or `SUBTITLES` at the top of your copy of `examples/record_sample.py`.
+
+| Setting | Where the band goes | What else changes |
+|---|---|---|
+| `bottom` (default) | The bottom 200 pixels | It covers the caption band, so the viewer sees the spoken words where the captions were. |
+| `top` | The top 200 pixels | The app is recorded starting below the band (`Recorder(clear_top=200)`) and the cards' content moves down, so nothing is hidden. The captions stay at the bottom. A header your app pins to the top of the window stays under the band. |
+| `middle` | Centred vertically | Nothing moves: the band sits over the app. Use it only where your app leaves that area empty. |
+| a number, e.g. `840` | The band's top edge at that pixel row (0 to 1720, in 1080 × 1920 terms) | As for `middle`. |
+| `none` | No subtitles | Captions only, as before. |
+
+Moving the band between `bottom`, `middle` and a pixel row changes only the assembly: the band is laid over the finished frames, so a kept take can be assembled again with the band elsewhere (see [Changing the voice or the cards after recording](#changing-the-voice-or-the-cards-after-recording)). Moving it to or from `top` changes how the app is laid out, so record again (the sample takes about a minute).
+
+Subtitles show the spoken words, so a number spoken as "fifteen thousand four hundred and sixty-four" would be shown that way. Pass `written` pairs to `cues_for()` to show "15,464" instead, or to write a product name as one word.
+
+In code:
+
+```python
+from kit.subtitles import band_list, band_top, cues_for, render_bands
+subs = cues_for(placed, total, LEAD, word_timings(wavs), logo=True)      # [{start, end, text}]
+made, crowded = render_bands(browser, subs, OUT / "bands", LABEL, "top", logo=Path("logo.png"), scale=1)
+assemble(items, placed, total, final, subtitles=(band_list(subs, made, total, OUT / "bands.txt"), band_top("top")))
+```
+
+## Generated footage for a closing shot
+
+The CareSignals video closes on generated footage rather than a still card: ten seconds of an older adult's hands at a kitchen table, a phone beside them lighting up, played 15 % slower. The line "The right reminder, in words a person approved." fades in over it, and then the credits appear over the same footage, blurred and darkened. `kit/footage.py` has the two steps: `generate()` asks a video model on Replicate for the clip, and `frames()` cuts it into 1080 × 1920 frames at 30 fps that `render_animated(..., backgrounds=...)` plays behind a card.
+
+- **Model and settings used:** `kwaivgi/kling-v3-omni-video`, mode `pro`, 10 seconds, aspect ratio `9:16`, no generated audio. It returned 1080 × 1920 at 24 fps after about two minutes of compute.
+- **Make two, choose one.** We generated two clips from different prompts and chose by looking at frames from across each one. Check the whole clip: in ours, the generated person's eye and nose showed in the top corner for the first two and a half seconds, although the prompt asked for the shoulders down. We shaded that corner of the card rather than cut the moment the phone lights up.
+- **The prompt goes to an outside service.** Describe the scene only: no names of people, the project, the sponsor or places. Ask for no text and no logos (generated lettering comes out as gibberish), keep faces out of frame, and turn screens away from the camera.
+- **Say that it is generated.** The credits say so, and that it shows no real person.
+- **Cloudflare.** Replicate's API refused requests that carried a default client signature ("The site owner has blocked access based on your browser's signature"). Sending a `User-Agent` of your own fixed it. `model_info()` is a free request that checks your token and the header before you pay for a generation.
 
 ## Tools used
 
@@ -183,6 +230,8 @@ Versions are the ones used for the CareSignals video, checked on that machine.
 | Voice choice | ElevenLabs voice list, three sample lines, pitch and pace measured with NumPy | Picked a calm, friendly, gender-neutral voice without being able to listen | NumPy 2.4 |
 | Voice check | faster-whisper, model `base.en` | Transcribed each clip to catch misread words; word timings timed the card animations and checked sync | 1.2.1 |
 | Re-assembly | The kept take (frames, timings) plus ffmpeg | Swapped the voice and the cards without recording again | — |
+| Subtitles | Band pictures rendered by Chromium, laid over with ffmpeg `overlay`; timed from faster-whisper word timings | Every spoken word on screen, at the height chosen | — |
+| Closing footage | Replicate API, model `kwaivgi/kling-v3-omni-video` | Ten seconds of generated footage behind the closing line and the credits | — |
 | Editing and encoding | ffmpeg and ffprobe | Timeline, cuts, audio mix, loudness, H.264 encode, stills, freeze check | 8.1.2 |
 | Keep awake | `caffeinate` (macOS) | Stopped the laptop sleeping mid-recording | macOS built-in |
 | Language | Python | Everything above | 3.12 |
@@ -199,7 +248,7 @@ Versions are the ones used for the CareSignals video, checked on that machine.
 
 ## If your project is not a web app
 
-For a robot or a device, film it with a phone held upright (1080 × 1920). You can still use the rest of the kit: write the plan, make the narration clips with `kit/voice.py`, render the cards with `kit/cards.py`, and burn captions in with ffmpeg's `subtitles` filter using a `.srt` or `.vtt` file. Cut dead time with ffmpeg's `trim` filters and say so on screen, as the badge does here.
+For a robot or a device, film it with a phone held upright (1080 × 1920). You can still use the rest of the kit: write the plan, make the narration clips with `kit/voice.py`, render the cards with `kit/cards.py`, and lay subtitles over the footage with `kit/subtitles.py` and the overlay in `kit/assemble.py` (ffmpeg's own `subtitles` filter needs libass, which many builds leave out). Cut dead time with ffmpeg's `trim` filters and say so on screen, as the badge does here.
 
 ## Troubleshooting
 
@@ -212,6 +261,9 @@ For a robot or a device, film it with a phone held upright (1080 × 1920). You c
 | Colours look washed out on a TV | You skipped `in_range=pc:out_range=tv`. |
 | A word is misread | Rewrite the spoken line the way it is said, then run again (only that clip is regenerated). |
 | faster-whisper is in another Python | `WHISPER_PYTHON=/path/to/python3 python examples/record_sample.py --check-voice`. |
+| `No such filter: 'subtitles'` or `'drawtext'` | Your ffmpeg was built without them. The kit does not need them: `kit/subtitles.py` draws the band as pictures and ffmpeg's `overlay` lays them on. |
+| The subtitle band covers part of the app | Move it (`--subtitles top`, or a pixel row over an empty area), or check that the app is recorded with `clear_top` when the band is at the top. |
+| Replicate answers 403, "blocked access based on your browser's signature" | Send your own `User-Agent` header; `kit/footage.py` does. |
 
 ## Terms used here
 
@@ -220,6 +272,7 @@ For a robot or a device, film it with a phone held upright (1080 × 1920). You c
 - **CDP**: the Chrome DevTools Protocol, the interface Playwright uses to control Chromium; the screencast comes from it.
 - **Concat demuxer**: an ffmpeg input that reads a list of files with a duration for each.
 - **LUFS**: loudness units relative to full scale; −16 LUFS is a common level for online video.
+- **Subtitle band**: a 200-pixel strip across the frame that shows the words being spoken, timed from the narration.
 - **Playwright**: a library that controls a real browser from code.
 - **Trim**: a slow stretch cut from the video's timeline, marked on screen with a "Wait shortened" badge.
 - **Worktree**: a second working folder for the same git repository, checked out at another commit.

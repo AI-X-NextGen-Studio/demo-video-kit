@@ -4,9 +4,16 @@
     python examples/record_sample.py --voice none     # captions only
     python examples/record_sample.py --voice say      # force macOS text-to-speech
     python examples/record_sample.py --check-voice    # also transcribe the narration and compare with the script
+    python examples/record_sample.py --subtitles top  # subtitles at the top (bottom, top, middle, a pixel row, none)
+    python examples/record_sample.py --scale 2        # 2160 x 3840 (4K portrait) instead of 1080 x 1920
 
 Copy this file for your own project: change BEATS, the cards, and story(). Everything else stays.
 Output: out/sample_demo.mp4, captions.vtt, transcript.md, summary.json, stills/ (look at them).
+
+Subtitles show every narrated word in a band over the video. Where the band goes is the one setting SUBTITLES below
+(or --subtitles): "bottom" covers the caption band, "top" moves the app and the cards down to make room and keeps
+the captions at the bottom. Timing comes from faster-whisper's word timings when it is installed (see WHISPER_PYTHON
+in kit/checks.py); without it the words are spread evenly over each clip.
 """
 from __future__ import annotations
 
@@ -24,14 +31,17 @@ sys.path.insert(0, str(ROOT))
 from kit.assemble import (assemble, check_timeline, keep_awake, longest_freeze, loudness, probe,  # noqa: E402
                           stills, timeline, write_texts)
 from kit.cards import card_page, esc, render_animated, render_cards                                            # noqa: E402
-from kit.checks import check_narration                                                        # noqa: E402
-from kit.recorder import DemoFailure, Recorder                                                # noqa: E402
+from kit.checks import check_narration, word_timings                                          # noqa: E402
+from kit.recorder import LEAD, DemoFailure, Recorder                                          # noqa: E402
+from kit.subtitles import band_list, band_top, clear_top, cues_for, render_bands              # noqa: E402
 from kit.voice import make_clips, pick_provider                                               # noqa: E402
 
 OUT = ROOT / "out"
 PORT = 0                      # 0 = any free port; set one with --port if your app needs it
 LABEL = "Sample app · nothing here is real"
 TITLE = "Study Planner"
+SUBTITLES = "bottom"          # where the subtitle band goes: "bottom", "top", "middle", a pixel row such as 840, or "none"
+LOGO: Path | None = None      # an image shown at the right of the subtitle band (white on dark works best), or None
 
 # The script. Caption: on screen, at most 14 words. Spoken: the caption's meaning, said the way a person
 # would say it (numbers and acronyms spelt out). The video must make sense with the sound off.
@@ -70,14 +80,14 @@ TITLE_CSS = ".bar{height:10px;width:0;background:#3fb6a8;border-radius:5px;margi
 TITLE_ANIMATION_S = 3.4
 
 
-def cards_html() -> dict[str, str]:
+def cards_html(clear: int = 0) -> dict[str, str]:
     title = (f"<h1>{esc(TITLE)}</h1><p class=lede>A sample app, recorded end to end by a script.</p>"
              "<div class=bar></div><p class=small>Portrait 1080 × 1920 · captions on screen · narration optional</p>"
              + TITLE_JS)
     end = ("<h1>Made with<br>demo-video-kit</h1><p class=lede>Playwright drives the app. ffmpeg cuts the video. "
            "A voice reads the captions.</p><p class=small>Team: your names here</p>")
-    return {"title": card_page(title, LABEL, BY_ID["title"]["caption"], TITLE_CSS),
-            "end": card_page(end, LABEL, BY_ID["end"]["caption"])}
+    return {"title": card_page(title, LABEL, BY_ID["title"]["caption"], TITLE_CSS, clear_top=clear),
+            "end": card_page(end, LABEL, BY_ID["end"]["caption"], clear_top=clear)}
 
 
 def story(rec: Recorder) -> dict:
@@ -119,11 +129,19 @@ def main() -> int:
     ap.add_argument("--voice", default="auto", help="auto, elevenlabs, say, espeak-ng, piper, sapi or none")
     ap.add_argument("--port", type=int, default=PORT, help="port for the sample app (0 = any free port)")
     ap.add_argument("--check-voice", action="store_true", help="transcribe the clips and compare with the script")
+    ap.add_argument("--subtitles", default=SUBTITLES,
+                    help="where the subtitle band goes: bottom, top, middle, a pixel row (0 to 1720), or none")
+    ap.add_argument("--scale", type=int, default=1, choices=(1, 2), help="2 makes a 2160 x 3840 (4K portrait) file")
+    ap.add_argument("--logo", type=Path, default=LOGO, help="an image for the right of the subtitle band")
     a = ap.parse_args()
     started = time.time()
     OUT.mkdir(exist_ok=True)
 
     provider = pick_provider(a.voice)
+    sub_at = None if a.subtitles == "none" or provider == "none" else \
+        (int(a.subtitles) if a.subtitles.isdigit() else a.subtitles)
+    if sub_at is not None:
+        band_top(sub_at)                                         # a wrong position stops here, before recording
     clips, sent = make_clips(BEATS, provider, OUT / "voice")
     print(f"narration: {provider}, {sum(c['seconds'] for c in clips.values()):.1f} s"
           + (f", {sent} characters sent" if sent else ""))
@@ -134,10 +152,10 @@ def main() -> int:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        pages = cards_html()
+        pages = cards_html(clear_top(sub_at))
         cards = render_cards(browser, {"end": pages["end"]}, OUT / "cards")
         cards.update(render_animated(browser, {"title": pages["title"]}, OUT / "cards", {"title": TITLE_ANIMATION_S}))
-        rec = Recorder(browser, base, BY_ID, clips, OUT, LABEL)
+        rec = Recorder(browser, base, BY_ID, clips, OUT, LABEL, clear_top=clear_top(sub_at))
         rec.start("/")
         try:
             facts = story(rec)
@@ -152,8 +170,24 @@ def main() -> int:
     if problems:
         raise DemoFailure("timeline: " + "; ".join(problems))
     final = OUT / "sample_demo.mp4"
-    facts.update(assemble(items, placed, total, final))
-    write_texts(placed, total, OUT, TITLE, note=f"Portrait 1080 x 1920. Narration: {provider}.")
+    subs, overlay = None, None
+    if sub_at is not None:
+        try:
+            words = word_timings([c["wav"] for c in clips.values()])
+        except SystemExit:
+            words = None
+            print("subtitles: faster-whisper not found, so words are spread evenly over each clip")
+        subs = cues_for(placed, total, LEAD, words, logo=a.logo is not None)
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            made, crowded = render_bands(browser, subs, OUT / "bands", LABEL, sub_at, a.logo, a.scale)
+            browser.close()
+        overlay = (band_list(subs, made, total, OUT / "bands.txt"), band_top(sub_at))
+        facts["subtitles"] = {"position": sub_at, "band_top_px": band_top(sub_at), "chunks": len(subs),
+                              "word_timings": words is not None, "shrunk_to_fit": crowded}
+    facts.update(assemble(items, placed, total, final, subtitles=overlay, scale=a.scale))
+    write_texts(placed, total, OUT, TITLE, subtitles=subs,
+                note=f"Portrait {1080 * a.scale} x {1920 * a.scale}. Narration: {provider}.")
     info = probe(final)
     v = next(s for s in info["streams"] if s["codec_type"] == "video")
     facts["video"] = {"seconds": round(float(info["format"]["duration"]), 1), "size": f"{v['width']}x{v['height']}",

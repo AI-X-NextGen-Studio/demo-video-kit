@@ -8,7 +8,10 @@ Steps:
                  and the total length is inside the window you set.
 3. `assemble()`  narration clips placed at each beat's start + LEAD, mixed without ducking, normalised to
                  -16 LUFS in two passes, faded at both ends (so a looping display does not click), then
-                 H.264 yuv420p 30 fps with BT.709 tags, AAC, no metadata, fast start.
+                 H.264 yuv420p 30 fps with BT.709 tags, AAC, no metadata, fast start. With `subtitles`, the
+                 subtitle bands from kit.subtitles are laid over every frame at the height you chose. With
+                 `scale=2`, the file is 2160 x 3840 (4K portrait): frames are enlarged with Lanczos, bands are
+                 drawn at that size.
 """
 from __future__ import annotations
 
@@ -103,8 +106,8 @@ def check_timeline(placed: list, total: float, min_s: float, max_s: float) -> li
 def mix_audio(placed: list, total: float, out: Path) -> dict:
     """All clips on one track at their cue times, then two-pass loudnorm to -16 LUFS with 0.3 s fades.
 
-    The true-peak target is -3 dB because AAC encoding adds up to about 1 dB of overshoot; the finished MP4 then
-    lands at or below -1.5 dB."""
+    The true-peak target is -4.5 dB because AAC encoding can raise peaks: one of our cuts gained 2.1 dB (from -3.0 to
+    -0.9). With this margin the finished MP4 should land at or below -1.5 dB; `loudness()` measures it."""
     voiced = [b for b in placed if b["wav"]]
     inputs, parts, labels = [], [], []
     for i, b in enumerate(voiced):
@@ -116,18 +119,22 @@ def mix_audio(placed: list, total: float, out: Path) -> dict:
     raw = out.with_name("narration-raw.wav")
     ff(*inputs, "-filter_complex", graph, "-map", "[m]", "-ar", "48000", "-ac", "2", str(raw))
     probe = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(raw), "-af",
-                            "loudnorm=I=-16:TP=-3:LRA=11:print_format=json", "-f", "null", "-"],
+                            "loudnorm=I=-16:TP=-4.5:LRA=11:print_format=json", "-f", "null", "-"],
                            capture_output=True, text=True).stderr
     m = json.loads(probe[probe.rindex("{"):probe.rindex("}") + 1])
-    ln = (f"loudnorm=I=-16:TP=-3:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+    ln = (f"loudnorm=I=-16:TP=-4.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     ff("-i", str(raw), "-af", f"{ln},afade=t=in:d=0.3,afade=t=out:st={max(0, total - 0.3):.3f}:d=0.3",
        "-ar", "48000", "-ac", "2", str(out))
     return m
 
 
-def assemble(items: list, placed: list, total: float, final: Path) -> dict:
-    """Write the MP4. Narration is mixed in when any beat has a clip."""
+def assemble(items: list, placed: list, total: float, final: Path, subtitles: tuple[Path, int] | None = None,
+             scale: int = 1) -> dict:
+    """Write the MP4. Narration is mixed in when any beat has a clip.
+
+    `subtitles` is (band list from kit.subtitles.band_list, top edge of the band in 1080 x 1920 pixels). `scale` 2
+    makes a 2160 x 3840 file; render the bands with the same scale."""
     lst = final.with_name("frames.txt")
     with lst.open("w") as f:
         for p, s in items:
@@ -135,27 +142,39 @@ def assemble(items: list, placed: list, total: float, final: Path) -> dict:
                 f.write(f"file '{Path(p).resolve()}'\nduration {s:.4f}\n")
         f.write(f"file '{Path(items[-1][0]).resolve()}'\n")      # the concat demuxer ignores the last duration
     video = ["-f", "concat", "-safe", "0", "-i", str(lst)]
+    tags = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
     # Screenshots are full-range JPEGs: convert to TV range, or players show washed-out or crushed colour.
-    vf = (f"scale={W}:{H}:flags=lanczos:in_range=pc:out_range=tv,fps=30,format=yuv420p,"
-          "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
-    enc = ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-r", "30", "-pix_fmt", "yuv420p", "-color_range", "tv",
-           "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+    vf = f"scale={W * scale}:{H * scale}:flags=lanczos:in_range=pc:out_range=tv,fps=30,format=yuv420p," + tags
+    enc = ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-r", "30", "-pix_fmt", "yuv420p", "-profile:v", "high",
+           "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
     tail = ["-t", f"{total:.3f}", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
             "-flags:a", "+bitexact", "-movflags", "+faststart", str(final)]     # no encoder or file-name tags
     info = {}
+    audio_in, audio_out = [], ["-an"]
     if any(b["wav"] for b in placed):
         mixed = final.with_name("narration.wav")
         info["loudnorm_measured"] = mix_audio(placed, total, mixed)
-        ff(*video, "-i", str(mixed), "-map", "0:v", "-map", "1:a", "-vf", vf, *enc, "-c:a", "aac", "-b:a", "160k",
-           *tail)
-    else:
-        ff(*video, "-vf", vf, *enc, "-an", *tail)
+        audio_in, audio_out = ["-i", str(mixed)], ["-map", "1:a", "-c:a", "aac", "-b:a", "160k"]
+    if not subtitles:
+        ff(*video, *audio_in, "-map", "0:v", *audio_out, "-vf", vf, *enc, *tail)
+        return info
+    bands, y = subtitles
+    # The band pictures are RGB: lay them over in RGB, then convert once, so neither layer's colour shifts.
+    graph = (f"[0:v]scale={W * scale}:{H * scale}:flags=lanczos,fps=30,format=gbrp[base];"
+             f"[{1 + bool(audio_in)}:v]fps=30,format=gbrp[band];"
+             f"[base][band]overlay=0:{y * scale}:eof_action=repeat:format=gbrp,"
+             f"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{tags}[v]")
+    ff(*video, *audio_in, "-f", "concat", "-safe", "0", "-i", str(bands), "-filter_complex", graph, "-map", "[v]",
+       *audio_out, *enc, *tail)
     return info
 
 
 # -- what goes beside the video -------------------------------------------------------------------
-def write_texts(placed: list, total: float, folder: Path, title: str, note: str = "") -> None:
-    """captions.vtt (for players and accessibility) and transcript.md (caption + narration per beat)."""
+def write_texts(placed: list, total: float, folder: Path, title: str, note: str = "",
+                subtitles: list | None = None) -> None:
+    """captions.vtt (for players and accessibility) and transcript.md (caption + narration per beat).
+
+    With `subtitles` (cues from kit.subtitles.cues_for), captions.vtt holds those instead: every spoken word."""
     def ts(s: float) -> str:
         return f"{int(s // 3600):02d}:{int(s % 3600 // 60):02d}:{s % 60:06.3f}"
     cues = ["WEBVTT", ""]
@@ -164,6 +183,10 @@ def write_texts(placed: list, total: float, folder: Path, title: str, note: str 
         end = placed[i + 1]["out"] if i + 1 < len(placed) else total
         cues += [f"{ts(b['out'])} --> {ts(end)}", b["caption"], ""]
         lines += [f"**{int(b['out'] // 60)}:{int(b['out'] % 60):02d} · {b['caption']}**  ", b["spoken"], ""]
+    if subtitles:
+        cues = ["WEBVTT", ""]
+        for c in subtitles:
+            cues += [f"{ts(c['start'])} --> {ts(c['end'])}", c["text"], ""]
     (folder / "captions.vtt").write_text("\n".join(cues))
     (folder / "transcript.md").write_text("\n".join(lines))
 

@@ -5,7 +5,8 @@
 The CareSignals video is a portrait, narrated, captioned walkthrough of the app's final version on synthetic
 data, recorded by a script rather than by hand. What made it work: checks that stop the recording when the
 screen does not match the caption, slow model waits cut and marked on screen, numbers taken only from verified
-sources, and a voice chosen for the audience and checked by transcription.
+sources, and a voice chosen for the audience and checked by transcription. The final cut adds subtitles of
+every spoken word, a closing shot of generated footage, and a 2160 × 3840 file for the showcase's 4K displays.
 
 ## Contents
 
@@ -15,6 +16,7 @@ sources, and a voice chosen for the audience and checked by transcription.
 - [Voice](#voice)
 - [Verification before hand-off](#verification-before-hand-off)
 - [The second round](#the-second-round)
+- [The third round](#the-third-round)
 - [What took the longest](#what-took-the-longest)
 - [Terms used here](#terms-used-here)
 
@@ -47,8 +49,8 @@ Just over 3 minutes, 20 steps, recorded live from the final version of the app o
 | Approval and send | The campaign's creator cannot approve it; someone else does; it goes to a simulated outbox | People, demonstration |
 | Result | Messaged members compared with a held-out group (simulated) | Demonstration |
 | Safeguards | A planted record is refused before it reaches the model; one switch stops every send; every step is logged | Feature |
-| Highlights card | Verified project figures, each drawn as what it counts (cells for tests and percentage points, pixels for model calls), revealed as the narrator says them | Highlight |
-| Closing card | "The model proposes. People decide.", then the team and thanks | – |
+| Highlights card | A million synthetic members drawn as 100 figures, each standing for 10,000; 86 fill as the narrator says how many matched the answer key at first, then 12 more for 98 | Highlight |
+| Closing | Generated footage of an older adult's hands and a phone that lights up; "The right reminder, in words a person approved."; then the team and thanks over the same footage, blurred | – |
 
 ## Decisions that mattered
 
@@ -98,6 +100,29 @@ unoriginal; the voice was wrong for the application. Both were fixed without rec
 take's frames and timings were kept, new narration was checked against each step's slot, and new animated
 cards were rendered around the same footage. See the README, "Changing the voice or the cards after
 recording".
+
+## The third round
+
+The owner's review of the second cut: the new voice was right, but the highlights card was cryptic (large
+numbers that a visitor walking past cannot translate), the acknowledgements looked weak, and the closing line
+did not land. They asked for a stronger ending built on a short generated clip, for subtitles and the lab's
+logo, and gave the displays' size: 2160 × 3840 at 60 Hz. Nothing was recorded again:
+
+- **Highlights.** One comparison instead of four figures, shown as people: 100 figures for a million synthetic
+  members, 86 filled, then 98, each line saying in plain words what its number counts, and a note that the
+  answer key is a stand-in written for the synthetic data.
+- **Closing.** Two clips were generated on Replicate from scene descriptions with no names in them, and one was
+  chosen by looking at frames from across each. A new closing line fades in over it; the credits follow over the
+  same footage, blurred and darkened, with "Made by" and "With thanks to" set as two clear groups, the logo, and a
+  note that the narration is a synthetic voice and the footage is generated. See the README, "Generated footage
+  for a closing shot".
+- **Subtitles.** Every spoken word, timed from the narration's word timings, in a band at the bottom that also
+  carries the logo. It covers the summary captions recorded into the take. Numbers the voice spells out are
+  shown as digits. The position is one setting; see the README, "Subtitles: choosing where they go".
+- **4K.** The kept frames were enlarged once with Lanczos; the cards and the subtitle bands were rendered at
+  2160 × 3840 directly. The file stays at 30 fps, which a 60 Hz display shows evenly.
+- **Checks added.** A missing cue word now stops the build instead of leaving a card's animation unfinished, and
+  each subtitle's start was compared with when its first word is heard in the finished file.
 
 ## What took the longest
 

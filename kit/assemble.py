@@ -31,7 +31,7 @@ def card_seconds(caption: str, clip_seconds: float, extra: float = 1.2) -> float
     return max(LEAD + 0.2 + clip_seconds + extra, READ_S_PER_WORD * len(caption.split()), MIN_BEAT)
 
 
-def timeline(rec: Recorder, intro: list[str], outro: list[str], cards: dict[str, Path], beats: dict,
+def timeline(rec: Recorder, intro: list[str], outro: list[str], cards: dict[str, Path | list[Path]], beats: dict,
              clips: dict) -> tuple[list, list]:
     """([(image, seconds)], [placed beat]) for the whole video. `intro`/`outro` are card ids in order."""
     frames = rec.cast.wall_clock_frames()
@@ -49,11 +49,18 @@ def timeline(rec: Recorder, intro: list[str], outro: list[str], cards: dict[str,
         return ({"id": bid, "out": at, "caption": beats[bid]["caption"], "spoken": beats[bid]["spoken"],
                  "wav": clips[bid]["wav"], "clip": clips[bid]["seconds"]}, s)
 
+    def card_items(bid: str, s: float) -> list:
+        c = cards[bid]
+        if isinstance(c, list):                    # an animated card: frames at 30 fps, then hold the last
+            step = 1 / 30
+            return [(f, step) for f in c[:-1]] + [(c[-1], max(step, s - step * (len(c) - 1)))]
+        return [(c, s)]
+
     items, placed, at = [], [], 0.0
     for bid in intro:
         b, s = card(bid, at)
         placed.append(b)
-        items.append((cards[bid], s))
+        items += card_items(bid, s)
         at += s
     t_intro = at
 
@@ -73,7 +80,7 @@ def timeline(rec: Recorder, intro: list[str], outro: list[str], cards: dict[str,
     for bid in outro:
         b, s = card(bid, at)
         placed.append(b)
-        items.append((cards[bid], s))
+        items += card_items(bid, s)
         at += s
     return items, placed
 

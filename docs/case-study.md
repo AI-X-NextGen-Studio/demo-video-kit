@@ -14,6 +14,7 @@ sources, and a voice chosen for the audience and checked by transcription.
 - [Decisions that mattered](#decisions-that-mattered)
 - [Voice](#voice)
 - [Verification before hand-off](#verification-before-hand-off)
+- [The second round](#the-second-round)
 - [What took the longest](#what-took-the-longest)
 - [Terms used here](#terms-used-here)
 
@@ -34,7 +35,7 @@ Just over 3 minutes, 20 steps, recorded live from the final version of the app o
 
 | Steps | What is shown | Brief area |
 |---|---|---|
-| Title card | The project and its one-line idea | – |
+| Title card | A reminder the model drafted in the recorded run types itself in, passes the checks, and turns solid when a person approves it | – |
 | Console | The home page: plan, approve, send, review | People |
 | Goal → audience | A planner types a goal; the model suggests who to reach; the app counts who is eligible | Feature, people |
 | Copilot | The model drafts a message and checks it; a person gives a thumbs-up | Feature, people |
@@ -46,8 +47,8 @@ Just over 3 minutes, 20 steps, recorded live from the final version of the app o
 | Approval and send | The campaign's creator cannot approve it; someone else does; it goes to a simulated outbox | People, demonstration |
 | Result | Messaged members compared with a held-out group (simulated) | Demonstration |
 | Safeguards | A planted record is refused before it reaches the model; one switch stops every send; every step is logged | Feature |
-| Highlights card | Verified project figures | Highlight |
-| Closing card | Team and thanks | – |
+| Highlights card | Verified project figures, each drawn as what it counts (cells for tests and percentage points, pixels for model calls), revealed as the narrator says them | Highlight |
+| Closing card | "The model proposes. People decide.", then the team and thanks | – |
 
 ## Decisions that mattered
 
@@ -74,8 +75,12 @@ Just over 3 minutes, 20 steps, recorded live from the final version of the app o
 - One line misread a large number. Spelling it out in words fixed it; transcription with faster-whisper is
   what caught it.
 - The first voice chosen, a firm, deep narrator, did not suit an app about health reminders. The lesson:
-  choose for the audience (here, calm, friendly, gender-neutral), and have a person listen to a test line
-  before generating the whole script.
+  choose for the audience (here, calm, friendly, gender-neutral, leaning soft), and have a person listen to a
+  test line before generating the whole script.
+- The replacement was chosen by generating one line in three voices and measuring pitch and pace, since the
+  assistant could not listen. Lines that came out fast were regenerated slightly slower, and every number
+  was spelt out in words after the transcription check heard one wrongly.
+- An alternate cut in a second voice was made at the same time, so the owner could choose by listening.
 
 ## Verification before hand-off
 
@@ -85,6 +90,14 @@ Just over 3 minutes, 20 steps, recorded live from the final version of the app o
 - Narration transcribed, with word timings compared against each caption's start and end.
 - Loudness at −16 LUFS.
 - A scan of every file handed over, and of the video's bytes, for names and keys that must not appear.
+
+## The second round
+
+The owner's review of the first cut: the walkthrough was good; the title, highlights and closing cards were
+unoriginal; the voice was wrong for the application. Both were fixed without recording again: the approved
+take's frames and timings were kept, new narration was checked against each step's slot, and new animated
+cards were rendered around the same footage. See the README, "Changing the voice or the cards after
+recording".
 
 ## What took the longest
 

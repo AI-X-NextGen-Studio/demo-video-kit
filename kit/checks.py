@@ -3,6 +3,8 @@
 - `check_narration()`  transcribes every clip with faster-whisper and compares it with the script. Text-to-
   speech misreads numbers, acronyms and product names; a word error rate over about 10 % on a line means
   rewrite that line (spell numbers out, write acronyms the way they are said) and regenerate it.
+- `word_timings()`  when each word is said in a clip, to time a card's animation to the narration or to check
+  that narration and captions line up.
 - `scan()`  looks for strings that must never ship (a person's name, a key, a private URL) in the files you
   hand over and in the video's bytes.
 
@@ -36,6 +38,28 @@ def transcribe(wavs: list[str], python: str | None = None) -> dict:
                        env={**os.environ, "KMP_DUPLICATE_LIB_OK": "TRUE"})   # torch and ctranslate2 each bring OpenMP
     if r.returncode != 0:
         raise SystemExit("transcription failed (is faster-whisper installed for that Python?):\n" + r.stderr[-800:])
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+_WORDS = r"""
+import json, sys
+from faster_whisper import WhisperModel
+model = WhisperModel("base.en", device="cpu", compute_type="int8")
+out = {}
+for path in sys.argv[1:]:
+    segments, _ = model.transcribe(path, beam_size=5, language="en", word_timestamps=True)
+    out[path] = [[w.word.strip(), round(w.start, 2), round(w.end, 2)] for s in segments for w in s.words]
+print(json.dumps(out))
+"""
+
+
+def word_timings(wavs: list[str], python: str | None = None) -> dict:
+    """{wav: [[word, start, end], ...]}, seconds from the start of each clip."""
+    python = python or os.environ.get("WHISPER_PYTHON") or sys.executable
+    r = subprocess.run([python, "-c", _WORDS, *wavs], capture_output=True, text=True,
+                       env={**os.environ, "KMP_DUPLICATE_LIB_OK": "TRUE"})
+    if r.returncode != 0:
+        raise SystemExit("word timings failed (is faster-whisper installed for that Python?):\n" + r.stderr[-800:])
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 

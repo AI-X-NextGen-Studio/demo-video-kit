@@ -4,6 +4,12 @@ A card is any HTML you like. `card_page()` wraps your markup with the same capti
 beats use, so the video reads as one piece. Restyle freely: a card is the one place in the video you
 fully control, so give it your project's own look rather than a template's.
 
+Animated cards: give the page a `window.render = t => {...}` function that sets every element for time t
+(seconds from the card's start), and use `render_animated()`. Each frame is captured at 30 fps after calling
+render(t), so the motion is exact however slow the machine is, and it can land on a narrated word (find when a
+word is said with `kit.checks.word_timings()`). Wrap the page's script in `(() => { ... })();`: pages are loaded
+one after another into the same tab, and a second top-level `const` with the same name stops the script.
+
 Fonts: the browser renders with the fonts installed on this machine. A misspelt font name falls back
 silently, so look at the rendered card (`out/cards/*.jpg`) before you trust it.
 """
@@ -51,5 +57,32 @@ def render_cards(browser, pages: dict[str, str], folder: Path) -> dict[str, Path
         path = folder / f"{cid}.jpg"
         page.screenshot(path=str(path), type="jpeg", quality=95)
         out[cid] = path
+    ctx.close()
+    return out
+
+
+FPS = 30
+
+
+def render_animated(browser, pages: dict[str, str], folder: Path, seconds: dict[str, float]) -> dict[str, list[Path]]:
+    """Capture animated cards frame by frame: {card id: [frame paths at 30 fps]}.
+
+    Each page must define window.render(t). `seconds[cid]` is how long the animation runs; the timeline holds the
+    last frame for the rest of the card's time on screen."""
+    folder.mkdir(parents=True, exist_ok=True)
+    ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
+    page = ctx.new_page()
+    out = {}
+    for cid, html in pages.items():
+        page.goto("about:blank")
+        page.set_content(html)
+        page.evaluate("document.fonts.ready")
+        frames = []
+        for i in range(int(round(seconds[cid] * FPS)) + 1):
+            page.evaluate(f"render({i / FPS:.4f})")
+            path = folder / f"{cid}-{i:04d}.jpg"
+            page.screenshot(path=str(path), type="jpeg", quality=93)
+            frames.append(path)
+        out[cid] = frames
     ctx.close()
     return out

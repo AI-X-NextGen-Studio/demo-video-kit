@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from kit.assemble import (assemble, check_timeline, keep_awake, longest_freeze, loudness, probe,  # noqa: E402
                           stills, timeline, write_texts)
-from kit.cards import card_page, esc, render_cards                                            # noqa: E402
+from kit.cards import card_page, esc, render_animated, render_cards                                            # noqa: E402
 from kit.checks import check_narration                                                        # noqa: E402
 from kit.recorder import DemoFailure, Recorder                                                # noqa: E402
 from kit.voice import make_clips, pick_provider                                               # noqa: E402
@@ -53,12 +53,30 @@ BY_ID = {b["id"]: b for b in BEATS}
 INTRO, OUTRO = ["title"], ["end"]
 
 
+# The title card is animated: its page defines render(t), and render_animated() captures it frame by frame.
+# The line writes itself in, then a bar draws under it. Time such moments to a narrated word if you like
+# (kit.checks.word_timings gives when each word is said).
+TITLE_JS = """<script>(() => {
+  const lede = document.querySelector('.lede'), bar = document.querySelector('.bar');
+  const words = lede.textContent.split(' ');
+  const k = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+  window.render = t => {
+    const n = Math.round(words.length * k(t, 0.4, 2.0));
+    lede.innerHTML = words.map((w, i) => i < n ? w : '<span style="opacity:0">' + w + '</span>').join(' ');
+    bar.style.width = Math.round(860 * k(t, 2.6, 0.6)) + 'px';
+  };
+})();</script>"""
+TITLE_CSS = ".bar{height:10px;width:0;background:#3fb6a8;border-radius:5px;margin:-28px 0 56px}"
+TITLE_ANIMATION_S = 3.4
+
+
 def cards_html() -> dict[str, str]:
     title = (f"<h1>{esc(TITLE)}</h1><p class=lede>A sample app, recorded end to end by a script.</p>"
-             "<p class=small>Portrait 1080 × 1920 · captions on screen · narration optional</p>")
+             "<div class=bar></div><p class=small>Portrait 1080 × 1920 · captions on screen · narration optional</p>"
+             + TITLE_JS)
     end = ("<h1>Made with<br>demo-video-kit</h1><p class=lede>Playwright drives the app. ffmpeg cuts the video. "
            "A voice reads the captions.</p><p class=small>Team: your names here</p>")
-    return {"title": card_page(title, LABEL, BY_ID["title"]["caption"]),
+    return {"title": card_page(title, LABEL, BY_ID["title"]["caption"], TITLE_CSS),
             "end": card_page(end, LABEL, BY_ID["end"]["caption"])}
 
 
@@ -116,7 +134,9 @@ def main() -> int:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        cards = render_cards(browser, cards_html(), OUT / "cards")
+        pages = cards_html()
+        cards = render_cards(browser, {"end": pages["end"]}, OUT / "cards")
+        cards.update(render_animated(browser, {"title": pages["title"]}, OUT / "cards", {"title": TITLE_ANIMATION_S}))
         rec = Recorder(browser, base, BY_ID, clips, OUT, LABEL)
         rec.start("/")
         try:

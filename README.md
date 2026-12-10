@@ -20,6 +20,7 @@ A Python script drives your app in a real browser, records every frame in portra
   7. [Assemble](#7-assemble)
   8. [Verify](#8-verify)
   9. [Deliver](#9-deliver)
+- [Changing the voice or the cards after recording](#changing-the-voice-or-the-cards-after-recording)
 - [Tools used](#tools-used)
 - [How we used Claude Code](#how-we-used-claude-code)
 - [If your project is not a web app](#if-your-project-is-not-a-web-app)
@@ -104,6 +105,8 @@ Write your story as a function of beats, like `story()` in `examples/record_samp
 - **Caption band.** A dark band at the bottom with a small label line (for example "Synthetic data · simulated results") and the caption in large type. It is part of the page, so it is in every frame.
 - **Cut waits.** Wrap a slow step in `with rec.trim():`. The wait is removed from the timeline (the first 0.4 s is kept, so the click is seen to happen), and a "Wait shortened" badge shows for a moment after the cut, so the viewer is never misled about speed.
 - **Cards.** The title and closing cards are HTML pages rendered at 1080 × 1920 (`kit/cards.py`). This is the one place you fully control the look: give it your project's own identity rather than a template's. Check that the fonts you named really rendered; a misspelt font falls back silently.
+- **Animated cards.** A card can move: give its page a `render(t)` function that sets every element for time t, and capture it with `render_animated()` (the sample's title card does this). Frames are taken one by one, so the motion is exact on any machine and can land on a narrated word (`kit.checks.word_timings()` tells you when each word is said). Use one moment per card, tied to what the card means. In the CareSignals video, the title card types out a reminder the model drafted, ticks off "passed the automatic checks", and turns it from a grey dashed draft into solid ink as the narrator says "people decide". The highlights card draws each figure as what it counts: one cell per test, one cell per percentage point, and a block of exactly 277,298 pixels beside 6 pixels.
+- **Make the cards yours.** Our first cards were a dark gradient with big numbers and small labels, and the owner rightly called them unoriginal. What fixed it was starting from the project's own material, not from a slide template: the app's own colours, a real output of the system, and the project's one idea (the model proposes, people decide).
 
 ### 6. Voice
 
@@ -119,6 +122,8 @@ Narration is made **before** recording, so each step holds exactly as long as it
 | None | `--voice none` | Captions only; each step holds for its reading time. |
 
 **Choose the voice for the audience.** Our first pick, a firm, deep narrator voice, did not suit an app about health reminders; we replaced it with a calm, friendly, gender-neutral voice. The kit's default is the ElevenLabs premade voice "River" (`SAz9YHcvj6GT2YYXdXww`) with stability 0.6, similarity 0.75, style 0.1 and speaker boost on, which gives an even, soft delivery. Alternatives worth trying: "Sarah" (`EXAVITQu4vr4xnSDxMaL`, warm, reassuring) and "Matilda" (`XrExE9yKIg1WjnnlVkGX`, upbeat). Generate one test line in two or three voices and **listen** before you generate the whole script.
+
+**Choosing when you cannot listen.** An AI assistant cannot hear the voice, so do not let it pick one blind. Our first pick, chosen by label, was wrong for the audience. For the second, we generated the same line in three candidate voices (about 190 characters each), measured their pitch and pace, checked each with a transcription, and kept the samples so a person could listen in 30 seconds. "River" came out at a median pitch of about 176 Hz, between typical male and female ranges, with little pitch movement: calm. Lines that still came out fast (over about 180 words a minute) were made again with ElevenLabs' `speed` setting at 0.88.
 
 **Write the spoken line the way it is said.** Text-to-speech misreads numbers, acronyms and product names. Spell big numbers out ("thirteen thousand, nine hundred and twelve"), write acronyms as words or letters the way a person says them, and split a product name if it is read as one odd word. Keep the written forms in the captions.
 
@@ -151,6 +156,10 @@ Nobody watches a 3-minute video closely five times. The kit checks what a quick 
 
 Put the MP4 where the displays play from (for the showcase, the shared OneDrive folder). If a display can only take landscape files and rotates them itself, make a rotated copy: `ffmpeg -i video.mp4 -vf transpose=1 -c:a copy video_rotated.mp4`. Only do this if the display needs it.
 
+## Changing the voice or the cards after recording
+
+You do not need to record again to change the narration or the cards. Keep the recorded take: its frames folder, the list of frames with their durations (`frames.txt`), and where each step starts (`summary.json`). Then make the new clips, check that each one still fits the time its step has on screen (the timeline check does this), render the new cards, and run the assembly again with the same live frames. This is how the CareSignals video got a new voice and new cards in about four minutes of processing, keeping the approved footage exactly as it was. If a new clip is longer than its step allows, shorten the line or record that take again.
+
 ## Tools used
 
 Versions are the ones used for the CareSignals video, checked on that machine.
@@ -164,9 +173,12 @@ Versions are the ones used for the CareSignals video, checked on that machine.
 | Browser | Chromium (Playwright's build) | Rendered the app; its DevTools screencast supplied the frames | build 1217 (Chrome 147) |
 | Capture | Chrome DevTools Protocol `Page.startScreencast` | Timestamped JPEG frames at 1080 × 1920 | — |
 | Overlay | Injected JavaScript and CSS | Caption band, cursor, outlines, "Wait shortened" badge | — |
-| Cards | HTML rendered by Chromium | Title, highlights and closing cards | — |
+| Cards | HTML rendered by Chromium, animated with a `render(t)` function captured frame by frame | Title, highlights and closing cards | — |
+| Typefaces | Avenir Next, Avenir Next Condensed and Iowan Old Style (installed with macOS) | Cards; checked in the browser that each one rendered | — |
 | Voice | ElevenLabs text-to-speech API | One clip per step, cached | model `eleven_multilingual_v2` |
-| Voice check | faster-whisper, model `base.en` | Transcribed each clip to catch misread words and check timing | 1.2.1 |
+| Voice choice | ElevenLabs voice list, three sample lines, pitch and pace measured with NumPy | Picked a calm, friendly, gender-neutral voice without being able to listen | NumPy 2.4 |
+| Voice check | faster-whisper, model `base.en` | Transcribed each clip to catch misread words; word timings timed the card animations and checked sync | 1.2.1 |
+| Re-assembly | The kept take (frames, timings) plus ffmpeg | Swapped the voice and the cards without recording again | — |
 | Editing and encoding | ffmpeg and ffprobe | Timeline, cuts, audio mix, loudness, H.264 encode, stills, freeze check | 8.1.2 |
 | Keep awake | `caffeinate` (macOS) | Stopped the laptop sleeping mid-recording | macOS built-in |
 | Language | Python | Everything above | 3.12 |
@@ -177,6 +189,8 @@ Versions are the ones used for the CareSignals video, checked on that machine.
 - **Make it prove each step.** The recording script asserts what each caption claims (a count, a status, that a model really answered). Failed runs were fixed and re-recorded rather than shipped.
 - **Make it look.** It extracted one still per step and read them, along with frames around every cut, before calling the video done.
 - **Make it listen, indirectly.** Since it cannot hear, it transcribed the narration and compared word timings with the captions. That caught a number read as nonsense. It still cannot judge whether a voice suits the audience: a person has to listen.
+- **Work in parallel.** A separate agent wrote this kit while the main session redesigned the cards and changed the voice. Each got a narrow brief: what to build, where, and what must stay out.
+- **Get a second opinion.** A reviewer pass before choosing the approach and again before calling the work done caught things like "back up the approved take before you touch anything".
 - **Keep secrets out of the conversation.** Keys were read from files by name inside the scripts and never printed or pasted.
 
 ## If your project is not a web app

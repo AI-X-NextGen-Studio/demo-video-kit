@@ -162,6 +162,8 @@ Put the MP4 where the displays play from (for the showcase, the shared OneDrive 
 
 You do not need to record again to change the narration or the cards. Keep the recorded take: its frames folder, the list of frames with their durations (`frames.txt`), and where each step starts (`summary.json`). Then make the new clips, check that each one still fits the time its step has on screen (the timeline check does this), render the new cards, and run the assembly again with the same live frames. This is how the CareSignals video got a new voice and new cards in about four minutes of processing, keeping the approved footage exactly as it was. If a new clip is longer than its step allows, shorten the line or record that take again.
 
+If a card's motion follows the narration's word timings, work out when the animation ends from those timings too, not from a fixed length: a slower voice otherwise freezes the card before its last element appears. This happened to our second voice's highlights card, and the fix was to compute the end from the last cue.
+
 ## Tools used
 
 Versions are the ones used for the CareSignals video, checked on that machine.

@@ -1,0 +1,161 @@
+"""Record a ~35 s portrait demo of the sample app: title card, four live beats, closing card.
+
+    python examples/record_sample.py                  # narration from the best provider available
+    python examples/record_sample.py --voice none     # captions only
+    python examples/record_sample.py --voice say      # force macOS text-to-speech
+    python examples/record_sample.py --check-voice    # also transcribe the narration and compare with the script
+
+Copy this file for your own project: change BEATS, the cards, and story(). Everything else stays.
+Output: out/sample_demo.mp4, captions.vtt, transcript.md, summary.json, stills/ (look at them).
+"""
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from kit.assemble import (assemble, check_timeline, keep_awake, longest_freeze, loudness, probe,  # noqa: E402
+                          stills, timeline, write_texts)
+from kit.cards import card_page, esc, render_cards                                            # noqa: E402
+from kit.checks import check_narration                                                        # noqa: E402
+from kit.recorder import DemoFailure, Recorder                                                # noqa: E402
+from kit.voice import make_clips, pick_provider                                               # noqa: E402
+
+OUT = ROOT / "out"
+PORT = 0                      # 0 = any free port; set one with --port if your app needs it
+LABEL = "Sample app · nothing here is real"
+TITLE = "Study Planner"
+
+# The script. Caption: on screen, at most 14 words. Spoken: the caption's meaning, said the way a person
+# would say it (numbers and acronyms spelt out). The video must make sense with the sound off.
+BEATS = [
+    {"id": "title", "caption": "A sample recording made with the demo-video kit.",
+     "spoken": "This is a sample recording, made with the demo video kit."},
+    {"id": "home", "caption": "One page shows your week.",
+     "spoken": "The planner shows your whole week on one page."},
+    {"id": "type", "caption": "Type what you want to study, in plain words.",
+     "spoken": "You type what you want to study, in plain words."},
+    {"id": "suggest", "caption": "The planner suggests a time. The slow part is cut.",
+     "spoken": "The planner suggests a time. The wait is cut from the video, and marked on screen."},
+    {"id": "accept", "caption": "You accept it, and it joins your week.",
+     "spoken": "You stay in charge: accept it, and it joins your week."},
+    {"id": "end", "caption": "Made with the demo-video kit.",
+     "spoken": "Made with the demo video kit."},
+]
+BY_ID = {b["id"]: b for b in BEATS}
+INTRO, OUTRO = ["title"], ["end"]
+
+
+def cards_html() -> dict[str, str]:
+    title = (f"<h1>{esc(TITLE)}</h1><p class=lede>A sample app, recorded end to end by a script.</p>"
+             "<p class=small>Portrait 1080 × 1920 · captions on screen · narration optional</p>")
+    end = ("<h1>Made with<br>demo-video-kit</h1><p class=lede>Playwright drives the app. ffmpeg cuts the video. "
+           "A voice reads the captions.</p><p class=small>Team: your names here</p>")
+    return {"title": card_page(title, LABEL, BY_ID["title"]["caption"]),
+            "end": card_page(end, LABEL, BY_ID["end"]["caption"])}
+
+
+def story(rec: Recorder) -> dict:
+    """The live part. Every beat checks what must be on screen, so a broken run fails instead of shipping."""
+    facts = {}
+    rec.beat("home", action=lambda: (rec.expect("Your week", "the week panel"), rec.highlight("#week", 2.0)))
+    rec.beat("type", action=lambda: rec.type("#topic", "Statistics: hypothesis tests"))
+
+    def suggest():
+        rec.click("#suggest")
+        with rec.trim():                                         # the 4 s "thinking" wait is cut
+            facts["suggestion"] = rec.wait_text("#result", lambda t: t.startswith("Suggested"), "the suggestion", 20)
+        rec.show("#result", 1.4)
+    rec.beat("suggest", action=suggest)
+
+    def accept():
+        rec.click("#accept")
+        rec.wait_text("#status", lambda t: t == "Added to your week.", "the confirmation", 5)
+        rec.highlight("#added", 1.8)
+    rec.beat("accept", action=accept)
+    return facts
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args) -> None:
+        pass
+
+
+def serve(folder: Path, port: int) -> http.server.ThreadingHTTPServer:
+    """The sample app, on this machine only. For your project, start your own app instead."""
+    handler = functools.partial(_Quiet, directory=str(folder))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--voice", default="auto", help="auto, elevenlabs, say, espeak-ng, piper, sapi or none")
+    ap.add_argument("--port", type=int, default=PORT, help="port for the sample app (0 = any free port)")
+    ap.add_argument("--check-voice", action="store_true", help="transcribe the clips and compare with the script")
+    a = ap.parse_args()
+    started = time.time()
+    OUT.mkdir(exist_ok=True)
+
+    provider = pick_provider(a.voice)
+    clips, sent = make_clips(BEATS, provider, OUT / "voice")
+    print(f"narration: {provider}, {sum(c['seconds'] for c in clips.values()):.1f} s"
+          + (f", {sent} characters sent" if sent else ""))
+
+    keep_awake()
+    httpd = serve(ROOT / "examples" / "sample_app", a.port)
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        cards = render_cards(browser, cards_html(), OUT / "cards")
+        rec = Recorder(browser, base, BY_ID, clips, OUT, LABEL)
+        rec.start("/")
+        try:
+            facts = story(rec)
+        finally:
+            rec.stop()
+            browser.close()
+    httpd.shutdown()
+
+    items, placed = timeline(rec, INTRO, OUTRO, cards, BY_ID, clips)
+    total = sum(s for _, s in items)
+    problems = check_timeline(placed, total, min_s=20, max_s=60)
+    if problems:
+        raise DemoFailure("timeline: " + "; ".join(problems))
+    final = OUT / "sample_demo.mp4"
+    facts.update(assemble(items, placed, total, final))
+    write_texts(placed, total, OUT, TITLE, note=f"Portrait 1080 x 1920. Narration: {provider}.")
+    info = probe(final)
+    v = next(s for s in info["streams"] if s["codec_type"] == "video")
+    facts["video"] = {"seconds": round(float(info["format"]["duration"]), 1), "size": f"{v['width']}x{v['height']}",
+                      "fps": v["r_frame_rate"], "pix_fmt": v.get("pix_fmt"),
+                      "audio": any(s["codec_type"] == "audio" for s in info["streams"]),
+                      "tags": info["format"].get("tags", {}), "longest_freeze_s": longest_freeze(final),
+                      "mb": round(final.stat().st_size / 1048576, 1)}
+    if facts["video"]["audio"]:
+        facts["video"]["loudness"] = loudness(final)
+    facts["beats"] = [{"id": b["id"], "at": round(b["out"], 2), "caption": b["caption"]} for b in placed]
+    facts["trimmed_seconds"] = round(sum(b - a for a, b in rec.trims), 1)
+    stills(final, placed, total, OUT / "stills")
+    if a.check_voice and provider != "none":
+        facts["voice_check"] = check_narration(BEATS, clips)
+        for row in facts["voice_check"]:
+            print(f"  {row['id']:<8} wer {row['wer']:.2f}{'  <-- read this line' if row['wer'] > 0.10 else ''}"
+                  f"  | {row['heard']}")
+    (OUT / "summary.json").write_text(json.dumps(facts, indent=1, default=str))
+    print(f"wrote {final} ({facts['video']['seconds']} s, {facts['video']['size']}, {facts['video']['mb']} MB) "
+          f"in {time.time() - started:.0f} s. Now look at out/stills/contact-sheet.jpg.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

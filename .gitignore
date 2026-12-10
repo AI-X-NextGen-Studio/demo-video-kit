@@ -1,0 +1,16 @@
+# Everything a recording produces
+out/
+out-*/
+*.mp4
+*.wav
+*.aiff
+*.mp3
+
+# Environments and secrets
+.venv/
+venv/
+.env
+.env.*
+__pycache__/
+*.pyc
+.DS_Store

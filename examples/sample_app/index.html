@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Planner (sample app)</title>
+<style>
+  :root { --ink:#1b2a33; --muted:#566872; --line:#d9e1e5; --accent:#1f6f8b; --ok:#1d7347; --bg:#f3f6f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 20px; }
+  header b { font-size:18px; }
+  header span { color:var(--muted); font-size:13px; margin-left:8px; }
+  main { max-width:680px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px 18px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  ul { margin:0; padding-left:20px; }
+  li { margin:4px 0; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  input { width:100%; font:inherit; padding:9px 10px; border:1px solid #8a9ba3; border-radius:6px; }
+  button { font:inherit; font-weight:600; padding:9px 14px; border-radius:6px; border:1px solid var(--accent);
+           background:var(--accent); color:#fff; margin-top:10px; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  #result { margin-top:12px; color:var(--muted); min-height:24px; }
+  #result.ready { color:var(--ink); }
+  #status { color:var(--ok); font-weight:600; min-height:24px; margin-top:8px; }
+  .note { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header><b>Study Planner</b><span>Sample app for the demo-video kit. Nothing here is real.</span></header>
+<main>
+  <section id="week">
+    <h2>Your week</h2>
+    <ul id="week-list">
+      <li>Monday, 6:00 PM: Reading for class (30 min)</li>
+      <li>Wednesday, 7:30 PM: Practice problems (45 min)</li>
+    </ul>
+  </section>
+  <section id="plan">
+    <h2>Plan a study session</h2>
+    <label for="topic">What do you want to study?</label>
+    <input id="topic" placeholder="For example: chapter 4 review">
+    <button id="suggest" type="button">Suggest a time</button>
+    <div id="result" aria-live="polite"></div>
+    <button id="accept" class="secondary" type="button" hidden>Accept this time</button>
+    <div id="status" aria-live="polite"></div>
+  </section>
+  <p class="note">The "suggestion" is a fixed answer after a pretend wait, so the recording has a slow step to trim.</p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let suggestion = null;
+  $("suggest").addEventListener("click", () => {
+    const topic = $("topic").value.trim() || "your topic";
+    $("result").className = ""; $("result").textContent = "Thinking about a good time…";
+    $("accept").hidden = true; $("status").textContent = "";
+    setTimeout(() => {
+      suggestion = `Tuesday, 4:00 PM: ${topic} (45 min)`;
+      $("result").className = "ready";
+      $("result").textContent = `Suggested: ${suggestion}. You have nothing else booked then.`;
+      $("accept").hidden = false;
+    }, 4000);
+  });
+  $("accept").addEventListener("click", () => {
+    if (!suggestion) return;
+    const li = document.createElement("li"); li.textContent = suggestion; li.id = "added";
+    $("week-list").appendChild(li);
+    $("accept").hidden = true;
+    $("status").textContent = "Added to your week.";
+  });
+</script>
+</body>
+</html>

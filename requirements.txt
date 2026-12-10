@@ -1,0 +1,3 @@
+playwright==1.59.0
+# Optional, for --check-voice (can live in another Python; see WHISPER_PYTHON in README):
+# faster-whisper==1.2.1

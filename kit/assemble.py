@@ -101,7 +101,10 @@ def check_timeline(placed: list, total: float, min_s: float, max_s: float) -> li
 
 # -- sound ----------------------------------------------------------------------------------------
 def mix_audio(placed: list, total: float, out: Path) -> dict:
-    """All clips on one track at their cue times, then two-pass loudnorm to -16 LUFS with 0.3 s fades."""
+    """All clips on one track at their cue times, then two-pass loudnorm to -16 LUFS with 0.3 s fades.
+
+    The true-peak target is -3 dB because AAC encoding adds up to about 1 dB of overshoot; the finished MP4 then
+    lands at or below -1.5 dB."""
     voiced = [b for b in placed if b["wav"]]
     inputs, parts, labels = [], [], []
     for i, b in enumerate(voiced):
@@ -113,10 +116,10 @@ def mix_audio(placed: list, total: float, out: Path) -> dict:
     raw = out.with_name("narration-raw.wav")
     ff(*inputs, "-filter_complex", graph, "-map", "[m]", "-ar", "48000", "-ac", "2", str(raw))
     probe = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(raw), "-af",
-                            "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
+                            "loudnorm=I=-16:TP=-3:LRA=11:print_format=json", "-f", "null", "-"],
                            capture_output=True, text=True).stderr
     m = json.loads(probe[probe.rindex("{"):probe.rindex("}") + 1])
-    ln = (f"loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+    ln = (f"loudnorm=I=-16:TP=-3:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     ff("-i", str(raw), "-af", f"{ln},afade=t=in:d=0.3,afade=t=out:st={max(0, total - 0.3):.3f}:d=0.3",
        "-ar", "48000", "-ac", "2", str(out))

@@ -121,11 +121,13 @@ Narration is made **before** recording, so each step holds exactly as long as it
 | Windows speech | Windows, through PowerShell | Free. |
 | None | `--voice none` | Captions only; each step holds for its reading time. |
 
+What has been run so far: ElevenLabs (the kit's own call on a test line, and the same settings for the whole CareSignals video), macOS `say` and `--voice none` with the sample app end to end, and the word timings for animated cards. Not yet run: `piper`, `espeak-ng` and Windows speech. If one of those fails for you, the error names the provider; fixes are welcome.
+
 **Choose the voice for the audience.** Our first pick, a firm, deep narrator voice, did not suit an app about health reminders; we replaced it with a calm, friendly, gender-neutral voice. The kit's default is the ElevenLabs premade voice "River" (`SAz9YHcvj6GT2YYXdXww`) with stability 0.6, similarity 0.75, style 0.1 and speaker boost on, which gives an even, soft delivery. Alternatives worth trying: "Sarah" (`EXAVITQu4vr4xnSDxMaL`, warm, reassuring) and "Matilda" (`XrExE9yKIg1WjnnlVkGX`, upbeat). Generate one test line in two or three voices and **listen** before you generate the whole script.
 
 **Choosing when you cannot listen.** An AI assistant cannot hear the voice, so do not let it pick one blind. Our first pick, chosen by label, was wrong for the audience. For the second, we generated the same line in three candidate voices (about 190 characters each), measured their pitch and pace, checked each with a transcription, and kept the samples so a person could listen in 30 seconds. "River" came out at a median pitch of about 176 Hz, between typical male and female ranges, with little pitch movement: calm. Lines that still came out fast (over about 180 words a minute) were made again with ElevenLabs' `speed` setting at 0.88.
 
-**Write the spoken line the way it is said.** Text-to-speech misreads numbers, acronyms and product names. Spell big numbers out ("thirteen thousand, nine hundred and twelve"), write acronyms as words or letters the way a person says them, and split a product name if it is read as one odd word. Keep the written forms in the captions.
+**Write the spoken line the way it is said.** Text-to-speech misreads numbers, acronyms and product names. Spell big numbers out, with no commas inside them ("fifteen thousand four hundred and sixty-four": with a comma after "thousand", two voices read it as "15,000, 464"), write acronyms as words or letters the way a person says them, and split a product name if it is read as one odd word. Keep the written forms in the captions.
 
 **Keys.** Put the key in your shell's environment or a gitignored `.env` file and read it by name. Never paste it into a chat, print it, or commit it.
 
@@ -135,7 +137,7 @@ Narration is made **before** recording, so each step holds exactly as long as it
 
 - **Timeline:** cards, then every captured frame minus the cut waits, then the closing cards. The ffmpeg concat demuxer shows each frame for exactly as long as it was on screen, so the video plays at the speed the app really ran.
 - **Picture:** `scale=1080:1920:in_range=pc:out_range=tv,fps=30,format=yuv420p`, then `libx264 -crf 18 -preset slow`, BT.709 colour tags. The range conversion matters: screenshots are full-range, and skipping it gives washed-out or crushed colour on TVs.
-- **Sound:** each clip placed at its step's start + 0.3 s, mixed with `amix normalize=0` (so clips keep their level), two-pass `loudnorm` to −16 LUFS with a true peak at or below −1.5 dB, and 0.3 s fades at both ends so the loop does not click. AAC 160 kbit/s.
+- **Sound:** each clip placed at its step's start + 0.3 s, mixed with `amix normalize=0` (so clips keep their level), two-pass `loudnorm` to −16 LUFS (true-peak target −3 dB, so the finished AAC lands at or below −1.5 dB), and 0.3 s fades at both ends so the loop does not click. AAC 160 kbit/s.
 - **File:** `-map_metadata -1` and bitexact flags (no encoder or file-name tags), `+faststart` (plays before it has fully loaded).
 
 Alongside the MP4: `captions.vtt` (for players that show captions), `transcript.md` (caption and narration per step), and `summary.json` (timings, checks, and anything your story recorded).

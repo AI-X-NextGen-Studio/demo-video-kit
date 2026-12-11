@@ -4,7 +4,7 @@ A small kit for making a narrated, captioned, subtitled, portrait (1080 × 1920,
 
 ## In short
 
-A Python script drives your app in a real browser, records every frame in portrait, and adds captions, a visible cursor, outlines and a "Wait shortened" badge where a slow step was cut. A voice reads one line per step (ElevenLabs if you have a key, otherwise your computer's own text-to-speech, otherwise captions only), and subtitles show every spoken word in a band you can put at the bottom, the top, or any height. ffmpeg then joins it all into one MP4 that plays well on a vertical display, with or without sound. Start with `examples/record_sample.py`, which records a 30-second demo of a sample app; then copy it and change the steps for your project.
+A Python script drives your app in a real browser, records every frame in portrait, and adds captions, a visible cursor, outlines and a "Wait shortened" badge where a slow step was cut. A voice reads one line per step (ElevenLabs if you have a key, otherwise your computer's own text-to-speech, otherwise captions only), and subtitles show every spoken word in a band at the top (where people read a tall portrait display), or at the bottom or any height if you choose. ffmpeg then joins it all into one MP4 that plays well on a vertical display, with or without sound. Start with `examples/record_sample.py`, which records a 30-second demo of a sample app; then copy it and change the steps for your project.
 
 ## Contents
 
@@ -59,7 +59,7 @@ open out/stills/contact-sheet.jpg                     # look at one frame per st
 
 The video is `out/sample_demo.mp4`, about 30 seconds. On Windows, use `.venv\Scripts\python` and the same commands.
 
-Useful options: `--voice none` (captions only), `--voice say` (macOS voice), `--voice elevenlabs`, `--check-voice` (transcribe the narration and compare it with the script), `--subtitles top` (or `bottom`, the default, `middle`, a pixel row such as `840`, or `none`), `--logo path/to/logo.png` (shown at the right of the subtitle band), `--scale 2` (a 2160 × 3840 file for 4K portrait displays).
+Useful options: `--voice none` (captions only), `--voice say` (macOS voice), `--voice elevenlabs`, `--check-voice` (transcribe the narration and compare it with the script), `--subtitles bottom` (or `top`, the default, `middle`, a pixel row such as `840`, or `none`), `--logo path/to/logo.png` (shown at the right of the subtitle band), `--scale 2` (a 2160 × 3840 file for 4K portrait displays).
 
 ## The process, step by step
 
@@ -106,7 +106,7 @@ Write your story as a function of beats, like `story()` in `examples/record_samp
 
 ### 5. Edit: captions, cut waits, cards
 
-- **Caption band.** A dark band at the bottom with a small label line (for example "Synthetic data · simulated results") and the caption in large type. It is part of the page, so it is in every frame.
+- **Caption band.** A dark band at the bottom with a small label line (for example "Synthetic data · simulated results") and the caption in large type. It is part of the page, so it is in every frame. With subtitles at the top it is hidden, since the subtitles carry every word.
 - **Cut waits.** Wrap a slow step in `with rec.trim():`. The wait is removed from the timeline (the first 0.4 s is kept, so the click is seen to happen), and a "Wait shortened" badge shows for a moment after the cut, so the viewer is never misled about speed.
 - **Cards.** The title and closing cards are HTML pages rendered at 1080 × 1920 (`kit/cards.py`). This is the one place you fully control the look: give it your project's own identity rather than a template's. Check that the fonts you named really rendered; a misspelt font falls back silently.
 - **Animated cards.** A card can move: give its page a `render(t)` function that sets every element for time t, and capture it with `render_animated()` (the sample's title card does this). Frames are taken one by one, so the motion is exact on any machine and can land on a narrated word (`kit.checks.word_timings()` tells you when each word is said). Use one moment per card, tied to what the card means. In the CareSignals video, the title card types out a reminder the model drafted, ticks off "passed the automatic checks", and turns it from a grey dashed draft into solid ink as the narrator says "people decide". The highlights card shows a million synthetic members as 100 figures (each one stands for 10,000), and fills them as the narrator says how many matched: 86, then 98.
@@ -128,7 +128,7 @@ Narration is made **before** recording, so each step holds exactly as long as it
 | Windows speech | Windows, through PowerShell | Free. |
 | None | `--voice none` | Captions only; each step holds for its reading time. |
 
-What has been run so far: ElevenLabs (the kit's own call on a test line, and the same settings for the whole CareSignals video), macOS `say` and `--voice none` with the sample app end to end, and the word timings for animated cards. Subtitles have been run with the sample app at the bottom (1080 × 1920) and at the top with a logo (2160 × 3840). From `kit/footage.py`, the free model lookup and the frame cutting have been run; `generate()` sends the same request that made the CareSignals clips, but has not itself been run, since each run is paid. Not yet run: `piper`, `espeak-ng` and Windows speech. If one of those fails for you, the error names the provider; fixes are welcome.
+What has been run so far: ElevenLabs (the kit's own call on a test line, and the same settings for the whole CareSignals video), macOS `say` and `--voice none` with the sample app end to end, and the word timings for animated cards. Subtitles have been run with the sample app at the bottom (1080 × 1920), at the top with a logo (2160 × 3840), and at the top as the default, with the caption band hidden (1080 × 1920). From `kit/footage.py`, the free model lookup and the frame cutting have been run; `generate()` sends the same request that made the CareSignals clips, but has not itself been run, since each run is paid. Not yet run: `piper`, `espeak-ng` and Windows speech. If one of those fails for you, the error names the provider; fixes are welcome.
 
 **Choose the voice for the audience.** Our first pick, a firm, deep narrator voice, did not suit an app about health reminders; we replaced it with a calm, friendly, gender-neutral voice. The kit's default is the ElevenLabs premade voice "River" (`SAz9YHcvj6GT2YYXdXww`) with stability 0.6, similarity 0.75, style 0.1 and speaker boost on, which gives an even, soft delivery. Alternatives worth trying: "Sarah" (`EXAVITQu4vr4xnSDxMaL`, warm, reassuring) and "Matilda" (`XrExE9yKIg1WjnnlVkGX`, upbeat). Generate one test line in two or three voices and **listen** before you generate the whole script.
 
@@ -180,15 +180,17 @@ Subtitles show every word the narrator says, in a dark band 200 pixels tall acro
 
 Where the band goes is one setting: `--subtitles` on the command line, or `SUBTITLES` at the top of your copy of `examples/record_sample.py`.
 
+Put it at the top unless you have a reason not to. A portrait display at a showcase is taller than the people in front of it: they read the top, the bottom is below eye level, and anyone standing closer hides it. If the top is not possible, keep the band within the top quarter of the frame (a pixel row of 480 or less). The CareSignals video was first made with the band at the bottom, and its owner's verdict was that no one could read it there.
+
 | Setting | Where the band goes | What else changes |
 |---|---|---|
-| `bottom` (default) | The bottom 200 pixels | It covers the caption band, so the viewer sees the spoken words where the captions were. |
-| `top` | The top 200 pixels | The app is recorded starting below the band (`Recorder(clear_top=200)`) and the cards' content moves down, so nothing is hidden. The captions stay at the bottom. A header your app pins to the top of the window stays under the band. |
+| `top` (default) | The top 200 pixels | The app is recorded starting below the band (`Recorder(clear_top=200)`) and the cards' content moves down, so nothing is hidden. The caption band at the bottom is hidden, so the subtitles are the only words on screen. A header your app pins to the top of the window stays under the band. |
+| `bottom` | The bottom 200 pixels | It covers the caption band, so the viewer sees the spoken words where the captions were. |
 | `middle` | Centred vertically | Nothing moves: the band sits over the app. Use it only where your app leaves that area empty. |
 | a number, e.g. `840` | The band's top edge at that pixel row (0 to 1720, in 1080 × 1920 terms) | As for `middle`. |
 | `none` | No subtitles | Captions only, as before. |
 
-Moving the band between `bottom`, `middle` and a pixel row changes only the assembly: the band is laid over the finished frames, so a kept take can be assembled again with the band elsewhere (see [Changing the voice or the cards after recording](#changing-the-voice-or-the-cards-after-recording)). Moving it to or from `top` changes how the app is laid out, so record again (the sample takes about a minute).
+Moving the band between `bottom`, `middle` and a pixel row changes only the assembly: the band is laid over the finished frames, so a kept take can be assembled again with the band elsewhere (see [Changing the voice or the cards after recording](#changing-the-voice-or-the-cards-after-recording)). Moving it to or from `top` changes how the app is laid out, so record again (the sample takes about a minute). A take already recorded with the caption band at the bottom can still go to the top without recording: move every recorded frame down 200 pixels, so the caption band falls off the bottom and the band covers none of the app (`ffmpeg -i frame.jpg -vf crop=1080:1720:0:0,pad=1080:1920:0:200`, scaled by 2 for 4K), and move the cards' content down the same way. That is how the CareSignals video was changed the day before the showcase.
 
 Subtitles show the spoken words, so a number spoken as "fifteen thousand four hundred and sixty-four" would be shown that way. Pass `written` pairs to `cues_for()` to show "15,464" instead, or to write a product name as one word.
 

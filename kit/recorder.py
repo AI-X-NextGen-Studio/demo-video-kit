@@ -78,10 +78,12 @@ class Recorder:
     def __init__(self, browser, base_url: str, beats: dict, clips: dict, out: Path, label: str,
                  zoom: float = 1.5, extra_css: str = "", timeout_ms: int = 120_000, clear_top: int = 0):
         """`clear_top`: pixels at the top of the frame the app keeps free (for subtitles placed at the top; see
-        kit.subtitles.clear_top). The page starts below that strip; a header the app pins to the top stays under it."""
+        kit.subtitles.clear_top). The page starts below that strip; a header the app pins to the top stays under it.
+        The caption band at the bottom is then hidden, so the subtitles are the only words on screen."""
         self.base, self.beats, self.clips, self.out, self.label = base_url.rstrip("/"), beats, clips, out, label
         self.ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
-        top = f"html{{padding-top:{clear_top}px !important}}" if clear_top else ""
+        top = (f"html{{padding-top:{clear_top}px !important}}#__cap{{display:none !important}}" if clear_top
+               else "")
         self.ctx.add_init_script(STYLE_JS % json.dumps(f"body{{zoom:{zoom}}}" + top + extra_css))
         self.ctx.add_init_script(OVERLAY_JS)
         self.ctx.set_default_timeout(timeout_ms)

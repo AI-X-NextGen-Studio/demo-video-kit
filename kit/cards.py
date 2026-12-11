@@ -42,8 +42,9 @@ def esc(s: str) -> str:
 
 def card_page(inner_html: str, label: str, caption: str, css: str = "", clear_top: int = 0) -> str:
     """A full card page: your markup, then the caption band (label line + caption). `clear_top` moves the card's
-    content down by that many pixels, to leave room for subtitles placed at the top."""
-    top = f".card{{top:{120 + clear_top}px}}" if clear_top else ""
+    content down by that many pixels, to leave room for subtitles placed at the top, and hides the caption band: the
+    subtitles carry every word, and a second line of text at the bottom only competes with them."""
+    top = f".card{{top:{120 + clear_top}px}}#__cap{{display:none}}" if clear_top else ""
     return (f"<!doctype html><meta charset=utf-8><style>{BASE_CSS}{top}{css}</style><div class=card>{inner_html}</div>"
             f"<div id=__cap><div id=__cap_t>{esc(label)}</div><div id=__cap_s>{esc(caption)}</div></div>")
 

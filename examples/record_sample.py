@@ -4,15 +4,15 @@
     python examples/record_sample.py --voice none     # captions only
     python examples/record_sample.py --voice say      # force macOS text-to-speech
     python examples/record_sample.py --check-voice    # also transcribe the narration and compare with the script
-    python examples/record_sample.py --subtitles top  # subtitles at the top (bottom, top, middle, a pixel row, none)
+    python examples/record_sample.py --subtitles bottom  # subtitles elsewhere (top, bottom, middle, a pixel row, none)
     python examples/record_sample.py --scale 2        # 2160 x 3840 (4K portrait) instead of 1080 x 1920
 
 Copy this file for your own project: change BEATS, the cards, and story(). Everything else stays.
 Output: out/sample_demo.mp4, captions.vtt, transcript.md, summary.json, stills/ (look at them).
 
 Subtitles show every narrated word in a band over the video. Where the band goes is the one setting SUBTITLES below
-(or --subtitles): "bottom" covers the caption band, "top" moves the app and the cards down to make room and keeps
-the captions at the bottom. Timing comes from faster-whisper's word timings when it is installed (see WHISPER_PYTHON
+(or --subtitles). "top", the default, is where people read a tall portrait display: the app and the cards move down
+to make room, and the caption band at the bottom is hidden. "bottom" covers the caption band instead. Timing comes from faster-whisper's word timings when it is installed (see WHISPER_PYTHON
 in kit/checks.py); without it the words are spread evenly over each clip.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ OUT = ROOT / "out"
 PORT = 0                      # 0 = any free port; set one with --port if your app needs it
 LABEL = "Sample app · nothing here is real"
 TITLE = "Study Planner"
-SUBTITLES = "bottom"          # where the subtitle band goes: "bottom", "top", "middle", a pixel row such as 840, or "none"
+SUBTITLES = "top"             # where the subtitle band goes: "top", "bottom", "middle", a pixel row such as 840, or "none"
 LOGO: Path | None = None      # an image shown at the right of the subtitle band (white on dark works best), or None
 
 # The script. Caption: on screen, at most 14 words. Spoken: the caption's meaning, said the way a person

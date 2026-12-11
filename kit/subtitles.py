@@ -2,15 +2,17 @@
 
 Choosing where they go is one setting, `position`:
 
-    "bottom"   the bottom 200 pixels (the default; the same place as the recorder's caption band)
-    "top"      the top 200 pixels
+    "top"      the top 200 pixels (the sample's default: on a tall portrait display people read the top; the
+               bottom is below eye level and hidden by anyone standing in front)
+    "bottom"   the bottom 200 pixels (the same place as the recorder's caption band)
     "middle"   centred vertically
     840        any number: the band's top edge, in pixels of the 1080 x 1920 frame
 
-The band is drawn as a picture per subtitle and laid over the video when it is encoded, so moving it is a
-re-assembly, not a new recording. `examples/record_sample.py --subtitles top` shows the whole flow. With the band at
-the top, the app is recorded starting below it (`Recorder(clear_top=clear_top(position))`) and the cards' content moves
-down (`card_page(..., clear_top=...)`), so the band does not cover them; at the bottom it covers the caption band.
+The band is drawn as a picture per subtitle and laid over the video when it is encoded, so moving it between bottom,
+middle and a number is a re-assembly, not a new recording. `examples/record_sample.py` shows the whole flow. With the
+band at the top, the app is recorded starting below it (`Recorder(clear_top=clear_top(position))`) and the cards'
+content moves down (`card_page(..., clear_top=...)`), so the band covers neither, and the caption band at the bottom
+is hidden, so the subtitles are the only words on screen; at the bottom the band covers the caption band.
 
 Timing comes from when each word is said in each narration clip (`kit.checks.word_timings`, faster-whisper). Without
 faster-whisper the words are spread evenly over the clip, which is close but can run up to a second early or late.

@@ -116,9 +116,12 @@ logo, and gave the displays' size: 2160 × 3840 at 60 Hz. Nothing was recorded a
   same footage, blurred and darkened, with "Made by" and "With thanks to" set as two clear groups, the logo, and a
   note that the narration is a synthetic voice and the footage is generated. See the README, "Generated footage
   for a closing shot".
-- **Subtitles.** Every spoken word, timed from the narration's word timings, in a band at the bottom that also
-  carries the logo. It covers the summary captions recorded into the take. Numbers the voice spells out are
-  shown as digits. The position is one setting; see the README, "Subtitles: choosing where they go".
+- **Subtitles.** Every spoken word, timed from the narration's word timings, in a band at the top that also
+  carries the logo. Numbers the voice spells out are shown as digits. The band was first at the bottom, covering
+  the summary captions recorded into the take; the owner's verdict was "subtitles have to be on top ... else no
+  one can read", since the displays stand taller than the people reading them. The kept frames were moved down by
+  the band's height, so the recorded captions fell off the bottom and the band covers none of the console; no new
+  recording was needed. The position is one setting; see the README, "Subtitles: choosing where they go".
 - **4K.** The kept frames were enlarged once with Lanczos; the cards and the subtitle bands were rendered at
   2160 × 3840 directly. The file stays at 30 fps, which a 60 Hz display shows evenly.
 - **Checks added.** A missing cue word now stops the build instead of leaving a card's animation unfinished, and
